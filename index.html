@@ -226,8 +226,46 @@ function squatWarmups(work){
   }
   return out;
 }
+// Bench Press warm-up ladder: bar x10, 95 x5, 135 x3, then dynamic sets up to the working weight.
+// A dynamic set is added once the working weight is 30+ lb past the last fixed set, and another whenever jumps would exceed MAX_JUMP lb.
+var MAX_JUMP = 35, MAX_DYN = 3, MIN_DYN_GAP = 30;
+function benchWarmups(work, minW){
+  var b = S.bar;
+  var start = (minW && minW > b) ? minW : b;
+  var fixed = start === b ? [[b,10],[95,5],[135,3]] : [[start,5]];
+  var out = [], last = null;
+  fixed.forEach(function(f){
+    // keep a fixed set only if it sits at least 10 lb under the working weight
+    if(f[0] <= work - 10 && (last === null || f[0] > last)){ out.push({w:f[0], reps:f[1]}); last = f[0]; }
+  });
+  if(last === null) return start === b && work > b ? [{w:b, reps:10}] : [];
+  var cand = [];
+  for(var a=0;a<=8;a++) for(var c=0;c<=4;c++) for(var d=0;d<=4;d++) cand.push(b + 2*(45*a + 25*c + 10*d));
+  var gap = work - last;
+  var lowFixed = last < 135;      // work is light: only add sets if the jump is too big
+  if(gap > (lowFixed ? MAX_JUMP : MIN_DYN_GAP - 1)){
+    var n = Math.max(1, Math.min(MAX_DYN, Math.ceil(gap / MAX_JUMP) - 1));
+    var prev = last;
+    for(var k=1; k<=n; k++){
+      var target = prev + (work - prev) / (n - k + 2);
+      var best = null, bd = 1e9;
+      cand.forEach(function(t){
+        if(t > prev + 10 && t < work - 10){
+          var dd = Math.abs(t - target);
+          if(dd < bd - 1e-9 || (Math.abs(dd - bd) < 1e-9 && t < best)){ bd = dd; best = t; }
+        }
+      });
+      if(best === null) break;
+      out.push({w:best, reps:Math.max(1, Math.min(3, n - k + 2))});
+      prev = best;
+    }
+  }
+  return out;
+}
+
 function warmupsFor(work, minW, name){
   if(name === "Squat") return squatWarmups(work);
+  if(name === "Bench Press") return benchWarmups(work, minW);
   var b = S.bar;
   var start = (minW && minW > b) ? minW : b;
   if(work <= start + 10) return start === b ? [{w:b,reps:5},{w:b,reps:5}] : [{w:start,reps:5}];
@@ -1338,7 +1376,7 @@ function vSettings(){
     + '<button class="btn warn" onclick="if(confirm(\'Erase all workouts and history?\')){localStorage.removeItem(KEY);load();go(\'home\')}">Reset everything</button>'
     + '<div class="note" id="verinfo" style="margin-top:14px">App build ' + APP_BUILD + '<br>Cache: checking\u2026</div>';
 }
-var APP_BUILD = "v24";
+var APP_BUILD = "v25";
 function showVersion(){
   var el = document.getElementById("verinfo");
   if(!el) return;
